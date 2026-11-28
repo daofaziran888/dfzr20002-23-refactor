@@ -11,12 +11,14 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/data/modules.ts              19个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/booth_link.py  备注展位号解释与关联查验凭据（共用）
+│   ├── app/services/checkin.py  施工签到许可、换位受理与回执
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -68,6 +70,17 @@ npm run dev
 | 布展排期 | `schedule` | 排期计划 | 活动名称、布展起始、撤展截止 |
 | 交场确认 | `handover` | 交场单 | 交出班组、接收人员、遗留事项 |
 | 突发事件 | `incident` | 事件记录 | 事件类型、发生位置、处置班组 |
+| 施工签到 | `checkin` | 签到记录 | 查验号、参展商编号、展位编号 |
+
+## 展位关联与施工签到
+
+- 参展商的展位归属统一由 `backend/app/services/booth_link.py` 解释
+  「备注说明」：登记校验、关联查询和展位编排共用同一份规则与查验凭据。
+  备注直接是展位编号时查询输入输出与原来一致；无法核实归属的旧记录保持
+  原文，不据此开出新的门禁凭据。
+- `backend/app/services/checkin.py` 负责施工签到许可、换位受理和回执：
+  同一查验号最多确认一笔；换位受理中旧签到保留原展位，换位生效后进入新
+  展位需按新归属重新开凭据。回执给出实际可进入的展位和可再次办理时间。
 
 ## 约定
 

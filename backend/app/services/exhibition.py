@@ -515,19 +515,53 @@ def booth_venue_info(booth_no: str) -> dict[str, Any]:
 
 
 def exhibitor_booth_info(exhibitor_id: int) -> dict[str, Any]:
-    """查找参展商关联的展位信息（参展商→展位）。"""
+    """查找参展商关联的展位信息（参展商→展位）。
+
+    对外输出与重构前保持一致：备注直接是展位编号时，``booth_no`` 就是该
+    编号；无法核实归属时 ``booth_no`` 原样回传备注、``booth`` 为空。区别
+    只在于解释规则现在与登记校验共用 :mod:`app.services.booth_link`，带
+    后缀的合法备注也能解析出唯一展位。
+    """
+    from app.services import booth_link
+
     exhibitor = store.find("exhibitor", exhibitor_id)
     if exhibitor is None:
         return {"ok": False, "reason": f"参展商 {exhibitor_id} 不存在"}
-    remark = str(exhibitor.get("备注说明", ""))
-    booth = store.find_booth(remark) if remark else None
+    association = booth_link.resolve_booth_remark(exhibitor.get(booth_link.REMARK_FIELD, ""))
     return {
         "ok": True,
         "exhibitor": exhibitor,
-        "booth": booth,
-        "booth_no": remark,
-        "linked": booth is not None,
+        "booth": association["booth"],
+        "booth_no": association["booth_no"] or association["remark"],
+        "linked": association["linked"],
     }
+
+
+def exhibitor_booth_association(exhibitor_id: int) -> dict[str, Any]:
+    """参展商-展位关联的完整查验结论，附带可供展位编排复用的凭据。"""
+    from app.services import booth_link
+
+    exhibitor = store.find("exhibitor", exhibitor_id)
+    if exhibitor is None:
+        return {"ok": False, "reason": f"参展商 {exhibitor_id} 不存在"}
+    result = booth_link.association_credential(exhibitor.get(booth_link.REMARK_FIELD, ""))
+    return {
+        "ok": True,
+        "exhibitor": exhibitor,
+        "booth": result["booth"],
+        "booth_no": result["booth_no"] or "",
+        "linked": result["linked"],
+        "verifiable": result["verifiable"],
+        "ambiguous": result["ambiguous"],
+        "candidates": result["candidates"],
+        "credential": result["credential"],
+        "reason": result["reason"],
+    }
+
+
+# 兼容不同调用方的习惯命名。
+exhibitor_booth_link = exhibitor_booth_association
+exhibitor_booth_credential = exhibitor_booth_association
 
 
 def design_booth_info(design_id: int) -> dict[str, Any]:
@@ -724,3 +758,46 @@ def quota_summary() -> dict[str, Any]:
                        and len(schedule_conflicts) == 0
                        and dag_cycle is None,
     }
+
+# ---------- 施工签到 / 换位（与 booth_link 共用备注解释） ----------
+
+def booth_association(remark: str) -> dict[str, Any]:
+    """备注 → 展位归属的查验结论（登记、关联查询、展位编排共用）。"""
+    from app.services import booth_link
+    return booth_link.resolve_booth_remark(remark)
+
+
+def booth_association_credential(remark: str) -> dict[str, Any]:
+    """可复用的关联查验凭据；无法核实时 credential 为 None。"""
+    from app.services import booth_link
+    return booth_link.association_credential(remark)
+
+
+def issue_checkin_permit(exhibitor_id: int, verification_no: str | None = None, **kwargs: Any) -> dict[str, Any]:
+    from app.services import checkin
+    return checkin.issue_permit(exhibitor_id, verification_no=verification_no, **kwargs)
+
+
+def confirm_checkin(verification_no: str, **kwargs: Any) -> dict[str, Any]:
+    from app.services import checkin
+    return checkin.confirm_checkin(verification_no, **kwargs)
+
+
+def checkin_receipt(verification_no: str) -> dict[str, Any]:
+    from app.services import checkin
+    return checkin.checkin_receipt(verification_no)
+
+
+def checkin_conflict(verification_no: str) -> dict[str, Any]:
+    from app.services import checkin
+    return checkin.checkin_conflict(verification_no)
+
+
+def request_booth_transfer(exhibitor_id: int, new_booth_no: str, **kwargs: Any) -> dict[str, Any]:
+    from app.services import checkin
+    return checkin.request_transfer(exhibitor_id, new_booth_no, **kwargs)
+
+
+def confirm_booth_transfer(transfer_id: int) -> dict[str, Any]:
+    from app.services import checkin
+    return checkin.confirm_transfer(transfer_id)

@@ -6,9 +6,14 @@
 from __future__ import annotations
 
 import copy
+import threading
 from typing import Any
 
 from app.store import store
+
+# 关联模块之间可能互相引用（如 booth ↔ electrical）。快照展开时按线程记录
+# 正在展开的模块，遇到回边就只给出嵌套标记，避免无限递归。
+_SNAPSHOT_LOCAL = threading.local()
 
 
 class BaseModuleService:
@@ -116,6 +121,7 @@ class BaseModuleService:
 
     def domain_snapshot(self) -> dict[str, Any]:
         """返回本模块的状态统计与业务对象，供其他模块读取。"""
+        stack: list[str] = getattr(_SNAPSHOT_LOCAL, "stack", [])
         rows = store.rows(self.MODULE)
         by_status = {
             status: sum(1 for row in rows if row.get("status") == status)
@@ -129,12 +135,20 @@ class BaseModuleService:
             "by_status": by_status,
             "abnormal": sum(1 for row in rows if row.get("abnormal")),
         }
-        # 合并关联模块快照
-        for related in self.RELATED_MODULES:
-            from app.services import service_for
-            svc = service_for(related)
-            if svc:
-                result[f"related_{related}"] = svc.domain_snapshot()
+        if self.MODULE in stack:
+            result["nested"] = True
+            return result
+        stack.append(self.MODULE)
+        _SNAPSHOT_LOCAL.stack = stack
+        try:
+            # 合并关联模块快照
+            for related in self.RELATED_MODULES:
+                from app.services import service_for
+                svc = service_for(related)
+                if svc:
+                    result[f"related_{related}"] = svc.domain_snapshot()
+        finally:
+            stack.pop()
         return result
 
     def related_rows(self, module: str) -> list[dict[str, Any]]:

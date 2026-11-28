@@ -180,3 +180,85 @@ def cross_snapshot(booth_no: str) -> dict:
     if not result["ok"]:
         raise HTTPException(status_code=404, detail=result["reason"])
     return result
+
+# ---------- 参展商展位关联（登记与查询共用解释） ----------
+
+@exhibition_router.get("/exhibitor/{exhibitor_id}/association")
+def exhibitor_association(exhibitor_id: int) -> dict:
+    """参展商-展位关联的完整查验结论，含可复用的凭据。"""
+    result = exhibition.exhibitor_booth_association(exhibitor_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=404, detail=result["reason"])
+    return result
+
+
+# ---------- 施工签到 / 换位 ----------
+
+@exhibition_router.post("/checkin/permits")
+def issue_checkin_permit(payload: dict) -> dict:
+    """值班员为参展商签发施工签到许可。"""
+    result = exhibition.issue_checkin_permit(
+        int(payload.get("exhibitor_id", 0)),
+        verification_no=payload.get("verification_no"),
+        booth_no=payload.get("booth_no"),
+        officer=str(payload.get("officer") or "值班员"),
+        reason=str(payload.get("reason") or "施工签到"),
+    )
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/checkin/{verification_no}/confirm")
+def confirm_checkin(verification_no: str, payload: dict | None = None) -> dict:
+    """两处入口共用的签到确认：同一查验号最多确认一笔。"""
+    body = payload or {}
+    result = exhibition.confirm_checkin(
+        verification_no,
+        booth_no=body.get("booth_no"),
+        entry=str(body.get("entry") or "签到入口"),
+    )
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.get("/checkin/{verification_no}/receipt")
+def checkin_receipt(verification_no: str) -> dict:
+    """实际签到回执：能进哪个展位、何时能再次办理。"""
+    result = exhibition.checkin_receipt(verification_no)
+    if not result["ok"]:
+        raise HTTPException(status_code=404, detail=result["reason"])
+    return result
+
+
+@exhibition_router.get("/checkin/{verification_no}/conflict")
+def checkin_conflict(verification_no: str) -> dict:
+    """旧签到与新归属的冲突结论。"""
+    result = exhibition.checkin_conflict(verification_no)
+    if not result["ok"]:
+        raise HTTPException(status_code=404, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/checkin/transfers")
+def request_checkin_transfer(payload: dict) -> dict:
+    """提交换位：受理中不改写旧签到，也不立即影响原归属。"""
+    result = exhibition.request_booth_transfer(
+        int(payload.get("exhibitor_id", 0)),
+        str(payload.get("new_booth_no") or ""),
+        verification_no=payload.get("verification_no"),
+        officer=str(payload.get("officer") or "主办方"),
+    )
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/checkin/transfers/{transfer_id}/confirm")
+def confirm_checkin_transfer(transfer_id: int) -> dict:
+    """确认换位生效。"""
+    result = exhibition.confirm_booth_transfer(transfer_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result

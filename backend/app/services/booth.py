@@ -1,8 +1,13 @@
-"""展位编排领域服务：分配校验、面积核算、展位状态联动各模块。"""
+"""展位编排领域服务：分配校验、面积核算、展位状态联动各模块。
+
+展位编号与「备注说明」的解释沿用 :mod:`app.services.booth_link` 给出的
+关联查验凭据，避免各模块再拆一遍备注。
+"""
 from __future__ import annotations
 
 from typing import Any
 
+from app.services import booth_link
 from app.services.base import BaseModuleService
 from app.store import store
 
@@ -35,9 +40,12 @@ class BoothService(BaseModuleService):
             if entry is None:
                 return False, "展位不存在"
             booth_no = str(entry.get("展位编号", ""))
-            # 检查是否有设计方案
+            # 设计方案备注里的展位号解释与本模块共用同一套规则
             designs = store.rows("design")
-            has_design = any(str(d.get("备注说明", "")) == booth_no for d in designs)
+            has_design = any(
+                booth_link.parse_booth_no(d.get(booth_link.REMARK_FIELD, "")) == booth_no
+                for d in designs
+            )
             if not has_design:
                 return False, f"展位 {booth_no} 需要先完成方案设计"
         return True, ""

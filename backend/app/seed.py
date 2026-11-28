@@ -235,6 +235,9 @@ SEED_ROWS: dict[str, list[dict]] = {
          "生效版本": "v1.0", "备注说明": "BOOT-A02交场 验收清单未签收 不可交场"},
     ],
 
+    # 施工签到：运行时由 checkin 台账镜像写入，种子数据从空开始
+    "checkin": [],
+
     # 突发事件
     "incident": [
         {"id": 1, "status": "已确认", "pending": False, "abnormal": False,
